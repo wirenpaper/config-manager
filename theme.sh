@@ -2,6 +2,35 @@
 
 THEME=$1
 
+# Serialise against itself for the whole run.
+#
+# A theme switch is not atomic and takes about 0.9s: current-st-theme is
+# written partway through, and opencode is not touched until near the end. Two
+# overlapping runs do not merge, they undo each other. opencode-theme.sh drives
+# opencode by pressing ctrl+alt+m into its window, which is a *toggle*, so a
+# second run that starts after the first has written current-st-theme but before
+# it has reached opencode-theme.sh still sees the old mode in kv.json, presses,
+# and flips opencode straight back. That was measured, not reasoned: the two
+# runs landed 407ms apart and both reported a successful switch, leaving the
+# desktop exactly where it started, so `theme light` looked like it did nothing
+# and had to be typed twice.
+#
+# opencode-theme-follow.sh probes this same lock and stands down while it is
+# held, which is what keeps the follower from racing a switch typed by hand. The
+# probe is non-blocking and takes no time of its own, so a human command
+# waiting here only ever queues behind one other theme.sh, and -w is set well
+# past a run's 0.9s to be sure it wins rather than dropping the switch. Without
+# flock, or if acquiring it fails, the switch goes ahead unsynchronised rather
+# than not at all: racing is wrong, refusing to switch is worse.
+LOCK="$HOME/.config/config-manager/theme.lock"
+# `: >>"$LOCK"` first, because a failed redirect on `exec` kills a
+# non-interactive shell outright rather than just failing -- the `|| true` that
+# would normally cover it never gets to run.
+if command -v flock >/dev/null 2>&1 && : >>"$LOCK" 2>/dev/null; then
+    exec 9>>"$LOCK"
+    flock -w 30 9 2>/dev/null || true
+fi
+
 case "$THEME" in
     light|dark)
         # 1. Update Neovim

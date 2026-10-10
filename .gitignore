@@ -2,4 +2,5 @@ __pycache__/
 current-st-bg
 current-st-fg
 current-st-theme
+theme.lock
 xsettingsd.conf
